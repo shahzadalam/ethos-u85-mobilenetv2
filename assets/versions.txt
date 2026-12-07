@@ -1,0 +1,10 @@
+Python 3.12.16
+Intended target: ethos-u85-128
+executorch 1.0.1a0+7b220c6
+torch 2.9.0+cpu
+torchvision 0.24.0+cpu
+ethos-u-vela 4.4.1
+tosa-tools 2025.7.1
+ExecuTorch checkout 7b220c6f4ecc0a8b504a9c516e5643a2cf2d4376
+cpu runner: mv2_cpu_only/mv2_arm_ethos-u85-128/cmake-out/arm_executor_runner
+npu runner: mv2_u85/mv2_arm_delegate_ethos-u85-128/cmake-out/arm_executor_runner

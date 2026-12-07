@@ -1,0 +1,11 @@
+name: Check recorded demo
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  replay-logs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/compare.py examples/cpu.log examples/npu.log
+      - run: for file in scripts/*.sh; do bash -n "$file" || exit 1; done

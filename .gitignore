@@ -1,0 +1,6 @@
+/logs/
+/dist/
+/runners/
+/work/
+/source-build.log
+__pycache__/
