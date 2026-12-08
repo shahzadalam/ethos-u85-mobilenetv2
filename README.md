@@ -94,3 +94,42 @@ Validation status: the author completed both inference modes on WSL. The recorde
 - `examples/cpu.log` and `examples/npu.log` contain the recorded UART output. Each uploaded PTE was found byte-for-byte in its corresponding runner ELF.
 
 [Student troubleshooting](TROUBLESHOOTING.md) · [Lab design and interview answers](LAB-DESIGN.md)
+
+## Classify a real photo on both paths
+
+This optional exercise uses the same two exported models as the recorded demo. A
+separate semihosting runner reads files from the simulator host. Build it once
+on the original WSL setup with the ExecuTorch venv active. Start from this
+demo's root directory. If your existing Arm build is elsewhere, set
+`EXECUTORCH_ROOT` and `ET_BUILD_ROOT` first.
+
+```bash
+source ~/executorch-venv/bin/activate
+source ~/executorch/examples/arm/ethos-u-scratch/setup_path.sh
+bash scripts/build-photo-runner.sh
+```
+
+With the FVP on PATH and the photo runner in `runners/`, a learner needs
+Python, NumPy and Pillow on the host. Select one photo per run.
+
+```bash
+python scripts/classify-photo.py assets/photos/coffee.png
+python scripts/classify-photo.py assets/photos/clock_motion.png
+# Or use your own JPEG or PNG, including a drone photo.
+```
+
+Open the printed HTML report. It shows the original, the exact center crop,
+top three ImageNet labels and raw scores for each run, plus delegate and PMU
+counts. Both programs read the same normalized float32 input file. Predict
+the labels before looking at the report. Check whether the subject survived
+the crop. A general person-presence decision is outside this classifier's
+label set. Simulator timing cannot establish hardware speedup.
+
+Validation status: host preprocessing, score reporting and failure handling
+were exercised using a simulator test double. A live photo run on Corstone-320
+and independent validation of the new runner build are pending.
+
+Sample photographs from scikit-image are public domain: coffee by Rachel
+Michetti, courtesy of Pikolo Espresso Bar (CC0), and motion-blurred clock by
+Stefan van der Walt. [Photo credits](https://scikit-image.org/docs/stable/api/skimage.data.html).
+Class names follow [torchvision v0.24.0](https://github.com/pytorch/vision/blob/v0.24.0/torchvision/models/_meta.py).
