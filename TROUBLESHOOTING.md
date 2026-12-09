@@ -100,3 +100,11 @@ For the optional GUI, follow Arm’s GUI guide to enable visualization in a loca
 ## If CPU-only still invokes the NPU
 
 Inspect the printed AOT compiler command. The CPU build requested `--no_delegate`; confirm `--delegate` is absent and check the quantization setting. Use the same input, precision and model for a fair comparison. Point the runner at the ELF under the CPU-only output directory. Reusing the accelerated ELF changes the comparison. A missing CPU kernel is a separate build issue: capture the named operator before changing the selective build options.
+
+## Coffee photo has many tied CPU scores
+
+On the old CPU path 147 classes shared the top score. PyTorch and the NPU selected espresso. A layer-by-layer check passed image quantization, image dequantization and weight dequantization. The first mismatch was 16 of 32 first-convolution biases.
+
+The pinned kernel reads bias zero points as 64-bit integers while this export supplied 32-bit zero points. That read reproduced all 32 observed values. The photo runner now prepares a checksum-validated CPU PTE in its run folder, using equal-valued 64-bit zero points for the 53 bias operations. On the same runner and input the corrected CPU picked espresso with a unique top score and zero NPU calls. Run the normal photo command from the updated branch. The correction is specific to the bundled export.
+
+[Kernel implementation at the pinned revision](https://github.com/pytorch/executorch/blob/7b220c6f4ecc0a8b504a9c516e5643a2cf2d4376/kernels/quantized/cpu/op_dequantize.cpp#L385-L430)
