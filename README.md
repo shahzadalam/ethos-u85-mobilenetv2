@@ -8,6 +8,10 @@ Run MobileNet V2 on the simulated Cortex-M85, then repeat with Ethos-U85 delegat
 | Execute the actual model | Linux x86-64 or Ubuntu WSL2, Arm FVP and the two compiled ELFs | Live inference |
 | Change the model or rebuild the runners | Docker or a compatible Ubuntu development host, downloads and build time | Source build |
 
+[Sample coffee HTML report](examples/coffee-report.html) · [How to compare CPU and NPU throughput](PERFORMANCE.md)
+
+Download the HTML and open it locally to view the report with both images.
+
 ## Recorded demo
 
 From the root of this repository:
@@ -97,7 +101,7 @@ Validation status: the author completed both inference modes on WSL. The recorde
 
 ## Classify a real photo on both paths
 
-This optional exercise uses the same two exported models as the recorded demo. A
+The photo exercise prepares a validated CPU PTE with 64-bit bias zero points and reuses the bundled NPU PTE. A
 separate semihosting runner reads files from the simulator host. Build it once
 on the original WSL setup with the ExecuTorch venv active. Start from this
 demo's root directory. If your existing Arm build is elsewhere, set
@@ -120,14 +124,12 @@ python scripts/classify-photo.py assets/photos/clock_motion.png
 
 Open the printed HTML report. It shows the original, the exact center crop,
 top three ImageNet labels and raw scores for each run, plus delegate and PMU
-counts. Both programs read the same normalized float32 input file. Predict
+counts. It also shows both host simulator replay rates, named PMU events and the Vela compiler estimate. Both programs read the same normalized float32 input file. Predict
 the labels before looking at the report. Check whether the subject survived
 the crop. A general person-presence decision is outside this classifier's
 label set. Simulator timing cannot establish hardware speedup.
 
-Validation status: host preprocessing, score reporting and failure handling
-were exercised using a simulator test double. A live photo run on Corstone-320
-and independent validation of the new runner build are pending.
+The author verified the corrected CPU and delegated paths on the coffee photo in WSL. Both selected espresso. The historical CPU ELF in the default-input replay predates the bias correction. See the [measurement guide](PERFORMANCE.md) for timing scope and the [bias diagnosis](TROUBLESHOOTING.md#coffee-photo-has-many-tied-cpu-scores).
 
 Sample photographs from scikit-image are public domain: coffee by Rachel
 Michetti, courtesy of Pikolo Espresso Bar (CC0), and motion-blurred clock by

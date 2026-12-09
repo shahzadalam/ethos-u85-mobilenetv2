@@ -1,0 +1,81 @@
+Network summary for out
+Accelerator configuration               Ethos_U85_128
+System configuration             Ethos_U85_SYS_DRAM_Mid
+Memory mode                      Dedicated_Sram_384KB
+Accelerator clock                                1000 MHz
+Design peak SRAM bandwidth                      29.80 GB/s
+Design peak DRAM bandwidth                      11.18 GB/s
+
+Total SRAM used                                376.61 KiB
+Total DRAM used                               4291.05 KiB
+
+CPU operators = 0 (0.0%)
+NPU operators = 65 (100.0%)
+
+Average SRAM bandwidth                           2.57 GB/s
+Input   SRAM bandwidth                          13.29 MB/batch
+Weight  SRAM bandwidth                           8.23 MB/batch
+Output  SRAM bandwidth                           5.69 MB/batch
+Total   SRAM bandwidth                          28.70 MB/batch
+Total   SRAM bandwidth            per input     28.70 MB/inference (batch size 1)
+
+Average DRAM bandwidth                           1.50 GB/s
+Input   DRAM bandwidth                           4.85 MB/batch
+Weight  DRAM bandwidth                           4.64 MB/batch
+Output  DRAM bandwidth                           7.09 MB/batch
+Total   DRAM bandwidth                          16.78 MB/batch
+Total   DRAM bandwidth            per input     16.78 MB/inference (batch size 1)
+
+Neural network macs                         300987520 MACs/batch
+
+Info: The numbers below are internal compiler estimates.
+For performance numbers the compiled network should be run on an FVP Model or FPGA.
+
+Network Tops/s                                   0.05 Tops/s
+
+NPU cycles                                    9636030 cycles/batch
+SRAM Access cycles                            1179338 cycles/batch
+DRAM Access cycles                            7757982 cycles/batch
+On-chip Flash Access cycles                         0 cycles/batch
+Off-chip Flash Access cycles                        0 cycles/batch
+Total cycles                                 11172527 cycles/batch
+
+Batch Inference time                11.17 ms,   89.51 inferences/s (batch size 1)
+
+[INFO 2026-12-06 15:18:56,646 aot_arm_compiler.py:478] Delegation info:
+Total delegated subgraphs: 1
+Number of delegated nodes: 419
+Number of non-delegated nodes: 3
+
+Delegation table:
+╒════╤═════════════════════════════════════════════════════╤═══════════════════════════════════╤═══════════════════════════════════════╕
+│    │ op_type                                             │   occurrences_in_delegated_graphs │   occurrences_in_non_delegated_graphs │
+╞════╪═════════════════════════════════════════════════════╪═══════════════════════════════════╪═══════════════════════════════════════╡
+│  0 │ aten_add_tensor                                     │                                10 │                                     0 │
+├────┼─────────────────────────────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────┤
+│  1 │ aten_convolution_default                            │                                52 │                                     0 │
+├────┼─────────────────────────────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────┤
+│  2 │ aten_hardtanh_default                               │                                35 │                                     0 │
+├────┼─────────────────────────────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────┤
+│  3 │ aten_linear_default                                 │                                 1 │                                     0 │
+├────┼─────────────────────────────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────┤
+│  4 │ aten_mean_dim                                       │                                 1 │                                     0 │
+├────┼─────────────────────────────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────┤
+│  5 │ aten_view_copy_default                              │                                 1 │                                     0 │
+├────┼─────────────────────────────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────┤
+│  6 │ cortex_m_dequantize_per_tensor_default              │                                 0 │                                     1 │
+├────┼─────────────────────────────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────┤
+│  7 │ cortex_m_quantize_per_tensor_default                │                                 0 │                                     1 │
+├────┼─────────────────────────────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────┤
+│  8 │ dim_order_ops__clone_dim_order_default              │                                 1 │                                     0 │
+├────┼─────────────────────────────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────┤
+│  9 │ getitem                                             │                                 0 │                                     1 │
+├────┼─────────────────────────────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────┤
+│ 10 │ quantized_decomposed_dequantize_per_channel_default │                               106 │                                     0 │
+├────┼─────────────────────────────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────┤
+│ 11 │ quantized_decomposed_dequantize_per_tensor_default  │                               111 │                                     0 │
+├────┼─────────────────────────────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────┤
+│ 12 │ quantized_decomposed_quantize_per_tensor_default    │                               101 │                                     0 │
+├────┼─────────────────────────────────────────────────────┼───────────────────────────────────┼───────────────────────────────────────┤
+│ 13 │ Total                                               │                               419 │                                     3 │
+╘════╧═════════════════════════════════════════════════════╧═══════════════════════════════════╧═══════════════════════════════════════╛

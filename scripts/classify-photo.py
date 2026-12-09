@@ -1,17 +1,19 @@
 """Compare the two bundled MobileNet V2 programs on one real photo."""
 import argparse
 import hashlib
-import html
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 
 import numpy as np
 from PIL import Image, ImageOps
 
 from compare import read_run
+from photo_cpu_model import prepare_cpu_model
+from photo_report import pmu_events, write_report
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = {
@@ -41,7 +43,11 @@ def prepare(photo, folder):
 def run(mode, folder, fvp, elf):
     # The simulated program sees simple relative paths, including when the
     # user's photo or project path contains spaces.
-    (folder / f"{mode}.pte").symlink_to(ROOT / "assets/models" / MODELS[mode])
+    source = ROOT / "assets/models" / MODELS[mode]
+    if mode == "cpu":
+        prepare_cpu_model(source, folder / "cpu.pte")
+    else:
+        (folder / "npu.pte").symlink_to(source)
     prefix = "mps4_board.subsystem.cpu0.semihosting-"
     settings = [
         "mps4_board.subsystem.ethosu.num_macs=128",
@@ -60,7 +66,9 @@ def run(mode, folder, fvp, elf):
     log = folder / f"{mode}.log"
     print(f"Running {mode.upper()} on Corstone-320. Log: {log}", flush=True)
     with log.open("w") as out:
+        start = time.perf_counter()
         result = subprocess.run(cmd, cwd=folder, stdout=out, stderr=subprocess.STDOUT)
+        elapsed = time.perf_counter() - start
     if result.returncode:
         raise ValueError(f"FVP exited with status {result.returncode}. See {log}")
     counters = read_run(log, mode == "npu")
@@ -70,7 +78,7 @@ def run(mode, folder, fvp, elf):
     scores = np.fromfile(output, dtype="<f4")
     if not np.isfinite(scores).all():
         raise ValueError(f"Nonfinite {mode} scores. See {log}")
-    return scores, counters
+    return scores, counters, elapsed
 
 
 def main():
@@ -90,22 +98,19 @@ def main():
     prepare(args.photo, folder)
     digest = hashlib.sha256((folder / "input.bin").read_bytes()).hexdigest()
     rows = []
+    timings = []
     for mode in MODELS:
-        scores, (_, cycles, calls) = run(mode, folder, str(Path(fvp).resolve()), args.elf.resolve())
+        scores, (timer, cycles, calls), elapsed = run(mode, folder, str(Path(fvp).resolve()), args.elf.resolve())
         top = np.argsort(-scores, kind="stable")[:3]
-        names = [f"{html.escape(labels[i])} ({scores[i]:.3f})" for i in top]
+        names = [f"{labels[i]} ({scores[i]:.3f})" for i in top]
         print(f"{mode.upper()}: " + ", ".join(labels[i] for i in top))
-        cells = [mode.upper(), *names, f"{calls:,}", f"{cycles:,}"]
-        rows.append("<tr>" + "".join(f"<td>{c}</td>" for c in cells) + "</tr>")
+        rows.append([mode.upper(), *names, f"{calls:,}", f"{cycles:,}"])
+        timings.append([mode.upper(), f"{timer:,}", f"{elapsed:.4f}", f"{1 / elapsed:.6g}"])
+        print(f"  Host simulator replay: {1 / elapsed:.6g} images/s ({elapsed:.4f} s)")
     report = folder / "result.html"
-    report.write_text(f"""<!doctype html><meta charset="utf-8"><title>MobileNet V2 photo comparison</title>
-<style>body{{font:18px system-ui;max-width:64em;margin:2em auto;padding:0 1em}}figure{{display:inline-block;margin:0 1em 1em 0}}img{{max-height:224px;max-width:100%}}th,td{{text-align:left;padding:.55em;border-bottom:1px solid #ccc}}</style>
-<h1>MobileNet V2 photo comparison</h1>
-<figure><img src="original.jpg" alt="Original photograph"><figcaption>Original photo</figcaption></figure>
-<figure><img src="crop.png" alt="Center crop"><figcaption>224 × 224 input to both models</figcaption></figure>
-<table><tr><th>Run</th><th>First label</th><th>Second</th><th>Third</th><th>NPU calls</th><th>NPU cycles</th></tr>
-{''.join(rows)}</table><p>Values in parentheses are raw model scores. Equal scores appear in class-index order.</p>
-<p>Input tensor SHA-256: <code>{digest}</code></p>""", encoding="utf-8")
+    events = pmu_events((folder / "npu.log").read_text(errors="replace"))
+    write_report(report, (folder / "original.jpg", folder / "crop.png"), digest,
+                 rows, timings, events, "Counter values from the NPU-enabled run on this photo.")
     print(f"Open {report} in your browser.")
 
 
