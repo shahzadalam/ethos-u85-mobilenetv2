@@ -6,9 +6,11 @@
 
 | Question | Measurement | Result available here |
 |---|---|---|
-| How quickly does this computer replay the CPU and NPU-enabled simulations? | Count one completed photo and time each FVP process with the same host monotonic clock. | New photo reports print both rates, including startup, file I/O and shutdown. The uploaded coffee report predates this timer. |
+| How quickly does this computer replay the CPU and NPU-enabled simulations? | Count one completed photo and time each FVP process with the same host monotonic clock. | In the timed WSL coffee replay the CPU completed 0.0104612 images/s (95.5918 s) and the NPU-enabled path completed 0.0187746 images/s (53.2636 s). |
 | What batch-one throughput does Vela predict at the configured NPU clock? | 1,000,000,000 Hz / 11,172,527 modeled total cycles. | 89.51 inferences/s, or 11.17 ms/image. The 1 GHz value belongs to this compiler configuration. |
 | What throughput does the Arm device sustain? | For each path divide completed images by elapsed device seconds, using the same timer around repeated forward calls. | Requires a paired hardware run. |
+
+Both paths picked espresso in run `photo-4kla8h52`. For this single pair, dividing the two elapsed times gives a **1.79× host replay throughput ratio** and a **44.3% reduction in host elapsed time**. The timed window includes simulator startup, inference, semihosting I/O and shutdown. A hardware inference throughput comparison needs the separate device procedure below.
 
 ### Measure the device comparison
 
