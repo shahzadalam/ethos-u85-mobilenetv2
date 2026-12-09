@@ -2,6 +2,12 @@
 
 Start with the failing stage. A Python wheel error comes from the build host; `E549` came from the simulator loader; delegation and PMU counters come from the simulated target. If you have the runner ELFs, start with live inference in the README and skip the source-build sections.
 
+## Verify the photo run first
+
+Download the [verified coffee report](examples/result.html) and open it in a browser. Look for **espresso** at the top of both rows, **0** CPU-path NPU calls, **1** delegated-path call and **5,834,683** NPU PMU cycles. The measured host times were **95.5918 s** and **53.2636 s** on this workstation. Host times vary between runs. Keep the UART logs, input tensor and HTML from the same output folder together when comparing results.
+
+If the report shows an unavailable CPU timer or cites 389 idle events from the default-input replay, check the filename. The verified photo report includes both CPU timer values (248,889,347 and 447,789) and 385 NPU idle events. [Reading the measurements](PERFORMANCE.md)
+
 ## First five minutes
 
 1. Open a terminal in the downloaded demo folder. Run `python3 scripts/compare.py examples/cpu.log examples/npu.log`. Expect **0 CPU-run delegations and 1 NPU-run delegation**. This exercise works before installing the simulator.
@@ -11,7 +17,7 @@ Start with the failing stage. A Python wheel error comes from the build host; `E
 
 | Common classroom question | What to do |
 |---|---|
-| “Which file do I run?” | The ELF is the executable for the simulated Arm board. Pass it to the replay script. The matching PTE contains the exported model and is already inside that ELF. |
+| “Which file do I run?” | For default-input replay, the ELF embeds its PTE model. For a real photo, use the photo exercise in the README. Its semihosting ELF loads the PTE and input tensor from the run folder. |
 | “I see 100% and then Error 2.” | Read the target name beside 100%. One target can finish while a different target fails. Search the full log using the commands below. |
 | “The checksum fails.” | From the demo root run `(cd assets && sha256sum -c mv2-corstone320-runners.tar.gz.sha256)`. If it fails, obtain a fresh copy of the runner archive before unpacking. |
 | “Can I report a 555.8× hardware speedup?” | Label it a simulated CPU-timer ratio. The FVP models functional execution. Use measured on-board latencies for a hardware speedup. |
@@ -30,7 +36,7 @@ Start with the failing stage. A Python wheel error comes from the build host; `E
 | `Failed building reference_model` even after `Built target unit_tests` | The end of the log obscured an earlier target failure. The Ninja probe failed, but the Make generator configured successfully. Earlier lines showed `cxxopts.hpp: uint8_t does not name a type`. Passing `CXXFLAGS` did not reach the target. On a fresh configuration, the working command used `CXX="/usr/bin/c++ -include cstdint"` alongside the compiler lock. | `tosa_verify.dir/build.make` showed both the lock and `-include cstdint`; setup installed Vela 4.4.1 and printed `[main] success!`. |
 | FVP reported `E549 ... libarmctmodel.so: cannot enable executable stack` | The Arm runner ELF had built. Ubuntu failed to load the host simulation library. A later run completed. The exact repair command was not captured. A reversible workaround for affected builds is described below. | Rerunning the existing ELF produced target UART output and completed inference. |
 | Softmax ran but NPU counters were zero | The smoke test completed one inference with zero delegate calls. The quantized, delegated MobileNet V2 build on `ethos-u85-128` produced one invocation and nonzero PMU cycles. | For the reference MobileNet pair, CPU has 0 delegations and NPU has 1. |
-| `99.93% CPU` seemed inconsistent with NPU activity | The runner recorded 334 simulated CPU wait cycles out of 447,798. That fraction rounds to the displayed 0.07%. Use partition and PMU evidence to identify offload. | The runtime log records one invocation and 5,834,679 NPU cycles. |
+| `99.93% CPU` seemed inconsistent with NPU activity | The runner recorded 334 simulated CPU wait cycles out of 447,798. That fraction rounds to the displayed 0.07%. Use partition and PMU evidence to identify offload. | The archived default-input log records one invocation and 5,834,679 NPU cycles. |
 | Corstone GUI appeared mostly black | The panel shows the simulated board, push buttons and instruction counter. This runner sends model scores to UART. On WSLg the local display worked; the guest Ethernet IP was unnecessary. | Board window shows an instruction count; Ubuntu prints the scores. |
 | Ubuntu closed, or `mv2-npu.log` was missing | Reopening a shell requires reactivating the venv and FVP paths. A missing capture file can be regenerated from the existing ELF. | See the replay commands below. |
 
@@ -103,8 +109,8 @@ Inspect the printed AOT compiler command. The CPU build requested `--no_delegate
 
 ## Coffee photo has many tied CPU scores
 
-On the old CPU path 147 classes shared the top score. PyTorch and the NPU selected espresso. A layer-by-layer check passed image quantization, image dequantization and weight dequantization. The first mismatch was 16 of 32 first-convolution biases.
+On the old CPU path 147 classes shared the top score. PyTorch and the NPU selected espresso. A layer-by-layer check passed image quantization, image dequantization and weight dequantization. The first mismatch was 16 of 32 first-convolution biases. Each bias applied to a 112 × 112 output channel. Those 16 channels account for all 200,704 convolution outputs outside tolerance, with the same maximum absolute difference of 12.0638.
 
-The pinned kernel reads bias zero points as 64-bit integers while this export supplied 32-bit zero points. That read reproduced all 32 observed values. The photo runner now prepares a checksum-validated CPU PTE in its run folder, using equal-valued 64-bit zero points for the 53 bias operations. On the same runner and input the corrected CPU picked espresso with a unique top score and zero NPU calls. Run the normal photo command from the updated branch. The correction is specific to the bundled export.
+The pinned kernel reads bias zero points as 64-bit integers while this export supplied 32-bit zero points. That read reproduced all 32 observed values. The photo runner now prepares a checksum-validated CPU PTE in its run folder, using equal-valued 64-bit zero points for the 53 bias operations. On the same runner and input the corrected CPU picked espresso with a unique top score and zero NPU calls. Use the standard [photo exercise](README.md#classify-a-real-photo-on-both-paths) to apply this correction to the bundled export. A fresh run writes its own result.html. The corrected CPU scored espresso 6.917, cup 3.953 and consomme 3.851. [Verified output](examples/result.html)
 
 [Kernel implementation at the pinned revision](https://github.com/pytorch/executorch/blob/7b220c6f4ecc0a8b504a9c516e5643a2cf2d4376/kernels/quantized/cpu/op_dequantize.cpp#L385-L430)

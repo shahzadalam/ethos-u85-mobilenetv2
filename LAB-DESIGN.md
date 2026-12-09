@@ -1,44 +1,54 @@
-# A practical lab on MobileNet V2 and Arm Ethos-U85
+# Lab guide · Classify a photo on Cortex-M85 and Ethos-U85
 
-**Learner outcome.** Given two executables and their logs, a student can identify which run used the NPU, show the evidence, and design a fair test of inference latency. The recorded exercise works on a laptop. Live replay adds a simulated Arm board.
+Start with the photo on the left of the report. The model sees only the square crop on the right. Predict its label, then compare what MobileNet V2 produced when it ran on the CPU and when the CPU delegated work to the NPU. By the end of the lab you will be able to verify a prediction, identify which processor did the work, and explain what a measured rate means. [Open the verified coffee run](examples/result.html)
 
-## 1. What tools, frameworks, environments and Arm assets would I use?
+## 1. Tools, frameworks, environments and Arm assets
 
-| Activity | What the student needs | What it does |
+| Part of the lab | What we used | Role in the experiment |
 |---|---|---|
-| Read the results | Python 3, the two logs in `examples/` and `scripts/compare.py` | Reproduces the comparison with the Python standard library. Start here during a class. |
-| Run inference | Linux x86-64 or Ubuntu on WSL2, Bash, the Arm Corstone-320 Fixed Virtual Platform (FVP), and the two supplied Arm executables | The FVP models a Cortex-M85 CPU and an Ethos-U85 NPU. Both runs use the same 128-MAC target. The runner writes results to the simulated board's serial console (UART). |
-| Inspect the models | Two ExecuTorch program files (`.pte`) in `assets/models/` | The CPU and delegated programs are distinct. Each is also embedded in its corresponding executable (ELF). |
-| Rebuild or modify the model | PyTorch and torchvision, ExecuTorch with its Arm backend, TOSA tools, the Vela compiler, CMake and the Arm GNU embedded toolchain | PyTorch supplies the model. ExecuTorch exports it and groups supported operations for delegation. Vela compiles the delegated work for Ethos-U. The cross-compiler links the runner for the simulated board. |
-| Establish a hardware speedup | Access to a representative FPGA or board with CPU and NPU, a timing source and documented clocks and memory configuration | Measures end-to-end latency under controlled conditions. The FVP alone is sufficient for the delegation exercise. |
+| Host and image preparation | Ubuntu on WSL2, Python 3.12, Pillow and NumPy | Resize the RGB image, take the center crop, normalize the pixels and write one input tensor for both paths. |
+| Model and host reference | MobileNet V2, torchvision 0.24 and PyTorch 2.9 | Supply the pretrained classifier and check its prediction on the saved tensor before examining target output. |
+| Export and compilation | ExecuTorch 1.0.1a0+7b220c6, its Arm backend, TOSA tools and Vela 4.4.1 | Prepare a CPU program and a delegated program. The Arm backend groups supported operations. Vela compiles the delegated work for the 128-MAC Ethos-U85 configuration. |
+| Target executable | CMake and the Arm GNU embedded toolchain | Build the runner ELF. For photos, the runner uses semihosting to read the selected ExecuTorch program and image tensor from the host, then writes output scores. |
+| Simulated board | Arm Corstone-320 Fixed Virtual Platform (FVP), Cortex-M85 and Ethos-U85 | Run both paths on the same system configuration. The UART log records progress and delegate calls. The NPU performance monitoring unit (PMU) counts accelerator events. |
 
-The author's environment used Python 3.12.16, PyTorch 2.9.0+cpu, torchvision 0.24.0+cpu, ExecuTorch 1.0.1a0+7b220c6, TOSA tools 2025.7.1 and Vela 4.4.1. The export records the full ExecuTorch commit. The installed FVP version was not captured. [Recorded environment](assets/versions.txt) · [Arm’s model deployment example](https://learn.arm.com/learning-paths/embedded-and-microcontrollers/visualizing-ethos-u-performance/6-run-model/)
+**Two ways to take the lab.** The standalone HTML contains the images and results and opens in a browser. For hands-on delivery, prepare the photo runner once, start the FVP environment and run a photo from WSL. The original embedded-input executables are useful for a separate replay exercise. [Photo exercise](README.md#classify-a-real-photo-on-both-paths) · [Recorded environment](assets/versions.txt)
 
-## 2. How would I benchmark, profile and characterize the workload?
+## 2. Benchmarking, profiling and characterizing the workload
 
-**Start with a prediction.** Ask students which log field should become nonzero when the CPU hands work to Ethos-U. Then run `python3 scripts/compare.py examples/cpu.log examples/npu.log` from the project root and check the prediction.
+### Prepare one input and check the predictions
 
-| Single inference per run | CPU baseline | Ethos-U85 enabled | Interpretation |
-|---|---:|---:|---|
-| NPU delegations | 0 | 1 | One invocation can execute an entire group of model operations. |
-| NPU performance-monitor cycles | 0 | 5,834,679 | The accelerator's performance monitoring unit (PMU) observed activity. |
-| End-to-end simulated CPU timer cycles | 248,889,346 | 447,798 | The ratio is 555.8× in these captures. The FVP does not establish physical inference latency. |
-| External read / write data beats | 0 / 0 | 446,258 / 98,063 | The NPU generated more external reads than writes. A beat is one bus transfer. Converting to bytes requires its width. Zero on the baseline describes the NPU counters only. |
+The runner receives one 224 × 224 RGB crop with channels first. There are 150,528 pixel-channel values. The normalized float32 input occupies 588 KiB. Both paths read these same bytes. The output is a score for each of 1,000 ImageNet classes.
 
-**Check correctness before interpreting timing.** Each log contains 1,000 class scores. For output index 0 the CPU reports −1.771925 and the NPU reports −0.272604. Even the highest-scoring classes differ. The captures do not document identical input tensor bytes or a shared calibration dataset. Save one preprocessed tensor, feed its exact bytes to both builds, record the weights and quantization parameters, then compare both outputs against a trusted reference. Use a tolerance appropriate to the quantized model and check top‑1/top‑5 agreement on labelled samples. One default input cannot establish accuracy.
+On the coffee photo, PyTorch selected **espresso**. The corrected CPU path ranked espresso, cup and consomme. The delegated path ranked espresso, consomme and cup. Both recovered the reference winner. For a second exercise, use a different image and inspect the crop before interpreting a surprising label. Dataset accuracy would require repeating this check on a labeled set.
 
-**Characterize the work.** MobileNet V2 includes depthwise convolutions and 1×1 pointwise convolutions. Pick one block and use the compiler’s partition report to see which operations were grouped for the NPU and which ran on the CPU. Compare SRAM and external read/write events alongside the Vela estimates. High read counts alone cannot establish a memory bottleneck. Test that hypothesis by changing one memory setting on a supported target and measuring the effect with the same workload. [Arm’s guide to evaluating output](https://learn.arm.com/learning-paths/embedded-and-microcontrollers/visualizing-ethos-u-performance/8-evaluate-output/)
+### Trace a convolution from the model to the NPU
 
-**Measure a hardware gain.** On the same board, fix the input, precision policy, clocks, memory placement, batch size and measurement boundary. Time from invoking the already-loaded model to output readiness. Record cold start separately. For a classroom experiment, warm up five times and time 100 inferences in each mode. Report the sample count, median and p95 latency in milliseconds, plus delegation and accuracy checks. Divide median CPU-only latency by median accelerated latency to obtain speedup. Keep host build time, Vela estimates, the simulated CPU timer and the NPU cycle counter labelled separately.
+MobileNet V2 uses depthwise convolutions to filter individual channels and pointwise convolutions to mix information across channels. Find the 52 convolution nodes in the partition table. They are part of **419 nodes** grouped into **one delegated subgraph**. Vela reports **65 NPU operators** after compilation. At runtime the CPU invoked the delegate **once** for the photo. These counts describe the graph before compilation, the compiled network, and execution respectively. [Compiler and delegation transcript](examples/vela-mv2.txt)
 
-## 3. What delivery issues would I expect and how would I troubleshoot them?
+### Read a benchmark alongside its timing window
 
-| What a student sees | My first diagnostic step | How the student can continue |
+| Batch size 1, same coffee tensor | CPU only | NPU enabled |
+|---|---:|---:|
+| NPU delegate calls | 0 | 1 |
+| NPU PMU cycles | 0 | 5,834,683 |
+| Host time for a complete FVP replay | 95.5918 s | 53.2636 s |
+| Images per second of host replay | 0.0104612 | 0.0187746 |
+
+One image divided by elapsed host seconds gives each replay rate. The **1.79×** ratio describes this single pair on the WSL host, including simulator startup and shutdown. Vela separately predicts **11.17 ms per image** at its configured 1 GHz NPU clock. For an on-board throughput claim, warm up each path and time repeated forward calls to output readiness using the same device timer. Record the number of completed images, measured throughput and latency spread. [Measurement guide](PERFORMANCE.md)
+
+### Characterize compute and memory demand
+
+Vela estimates about **301 million multiply-accumulate operations** per image. In the timed coffee run, the NPU counted **446,258 external read beats** and **98,063 external write beats**. This gives a learner a testable hypothesis. Placing frequently read data closer to the NPU may reduce external traffic. A follow-up experiment would vary one memory setting, keep the model and input fixed, and compare both traffic and latency. A read count by itself cannot establish a bottleneck.
+
+## 3. Delivery issues we encountered and how we resolved them
+
+| Observed symptom | How we localized it | Resolution or verification |
 |---|---|---|
-| Ubuntu fails to open, or a second shell times out | Check Windows Task Manager → Performance → CPU for virtualization; for a timeout during a build, check memory and kernel OOM messages. | Use the recorded exercise while restoring WSL access. |
-| A wheel builds for an hour and ends with a generic pip error | Save the log and find the first compiler error. A killed compiler and an unknown type need different fixes. | Use the prebuilt runner for class. The build guide covers memory limits, the compiler lock and `<cstdint>`. |
-| The simulator opens a black panel, or a loader exception appears | Read UART and look for `Program complete, exiting.`. For a loader exception, identify the host library named in the error. | Use headless replay. Retry the existing ELF after fixing the host setup. |
-| Both logs show zero NPU calls | Check the chosen ELF and 128-MAC target, then inspect the compiler’s delegation report. | Replay the labelled NPU ELF and verify positive delegate and PMU counts. |
-| The result looks like a huge speedup or the scores disagree | Check whether measurements came from FVP or hardware, and whether both runs received the same input bytes. | Report verified offload. Record what is still needed for accuracy and latency claims. |
+| Ubuntu failed at first launch | Virtual Machine Platform was enabled in Windows. Task Manager showed CPU virtualization disabled. | Enable firmware virtualization and restart. Verify Ubuntu opens before starting the build. |
+| Native dependency builds appeared stuck or failed late | The build used 11 parallel jobs, and the kernel log showed an out-of-memory kill of the C++ compiler. A separate attempt showed a missing integer type in a dependency header. | Serialize C++ compilation with a shared lock and include the required header in the actual compiler invocation. The Arm setup completed and installed Vela 4.4.1. |
+| A compiled runner failed before model loading | The FVP loader named a host shared library in error E549. The ELF had already built. | Retry the existing ELF after resolving host library loading. A later run reached UART output and completed inference. The exact workstation repair was not recorded. |
+| The first smoke test showed zero NPU calls | The softmax example completed successfully on the CPU. The delegated MobileNet build supplied a positive control. | Check the chosen model and its partition report. For the coffee run the CPU made zero delegate calls and the accelerated path made one. |
+| The CPU ranked 147 classes jointly first on the coffee photo | Host FP32 and quantized reference runs both picked espresso. The image and weights passed the target probe. Sixteen of 32 biases failed at the first convolution. | The pinned kernel read 32-bit bias zero points as 64-bit values. That read reproduced all 32 observed biases. Supplying equivalent 64-bit zero points restored espresso as the unique CPU winner on the same runner. |
 
-**Student exit ticket.** Hand in the two delegation counts, one piece of independent evidence that the NPU ran, and one change needed to publish a hardware speedup. A satisfactory answer identifies 0 versus 1 calls, cites the nonzero NPU PMU count and proposes a matched-input hardware timing experiment. [Step-by-step troubleshooting](TROUBLESHOOTING.md)
+**Learner hand-in.** Submit the cropped input, both top labels and one counter that shows NPU activity. Report one timing result with its unit and measurement window. For feedback, identify the first step where the evidence was hard to interpret. An instructor can use that response to improve the setup instructions, counter descriptions or hardware measurement exercise. [Step-by-step troubleshooting](TROUBLESHOOTING.md)

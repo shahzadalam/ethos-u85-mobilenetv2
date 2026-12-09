@@ -1,6 +1,6 @@
 # MobileNet V2 on Arm Ethos-U85
 
-Run MobileNet V2 on the simulated Cortex-M85, then repeat with Ethos-U85 delegation on the same Corstone-320 configuration. Compare delegation and performance counters. Start with the recorded run, then replay it on the simulator. [Lab design and answers](LAB-DESIGN.md) · [Student troubleshooting guide](TROUBLESHOOTING.md)
+Run MobileNet V2 on the simulated Cortex-M85, then repeat with Ethos-U85 delegation on the same Corstone-320 configuration. Compare delegation and performance counters. Start with the recorded run, then replay it on the simulator. [Learner lab guide](LAB-DESIGN.md) · [Student troubleshooting guide](TROUBLESHOOTING.md)
 
 | Goal | What you need | Start here |
 |---|---|---|
@@ -8,11 +8,13 @@ Run MobileNet V2 on the simulated Cortex-M85, then repeat with Ethos-U85 delegat
 | Execute the actual model | Linux x86-64 or Ubuntu WSL2, Arm FVP and the two compiled ELFs | Live inference |
 | Change the model or rebuild the runners | Docker or a compatible Ubuntu development host, downloads and build time | Source build |
 
-[Sample coffee HTML report](examples/coffee-report.html) · [How to compare CPU and NPU throughput](PERFORMANCE.md)
+[Verified coffee run (HTML)](examples/result.html) · [How to compare CPU and NPU throughput](PERFORMANCE.md)
 
-Download the HTML and open it locally to view the report with both images.
+Download the HTML and open it in a browser to see the photo, its center crop and the measurements from the same run. Both paths classified the image as **espresso**.
 
 ## Recorded demo
+
+This replay uses the original embedded input and CPU executable. For the corrected real-photo comparison, use the [verified coffee run](examples/result.html).
 
 From the root of this repository:
 
@@ -28,7 +30,7 @@ These are the simulator logs from the two uploaded runs, including the 1,000 sco
 | Simulated CPU timer cycles | 248,889,346 | 447,798 |
 | Simulated NPU PMU cycles | 0 | 5,834,679 |
 
-The ratio of the two CPU timer counts is 555.8×. The FVP is functional and its CPU timing does not establish a hardware speedup. The two runs have different highest-scoring classes. Validate matched inputs, weights and quantization before comparing accuracy. The [lab answers](LAB-DESIGN.md) explain what is measured and how to design a hardware benchmark.
+The ratio of the two CPU timer counts is 555.8×. The FVP is functional and its CPU timing does not establish a hardware speedup. The two runs have different highest-scoring classes. Validate matched inputs, weights and quantization before comparing accuracy. The [lab guide](LAB-DESIGN.md) explains what is measured and how to design a hardware benchmark.
 
 ## Live inference
 
@@ -97,7 +99,7 @@ Validation status: the author completed both inference modes on WSL. The recorde
 - `assets/versions.txt` records the author’s Python and package versions and the full ExecuTorch commit.
 - `examples/cpu.log` and `examples/npu.log` contain the recorded UART output. Each uploaded PTE was found byte-for-byte in its corresponding runner ELF.
 
-[Student troubleshooting](TROUBLESHOOTING.md) · [Lab design and interview answers](LAB-DESIGN.md)
+[Student troubleshooting](TROUBLESHOOTING.md) · [Learner lab guide](LAB-DESIGN.md)
 
 ## Classify a real photo on both paths
 

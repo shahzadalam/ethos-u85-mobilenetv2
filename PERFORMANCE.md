@@ -1,45 +1,47 @@
-# Reading the MobileNet V2 performance report
+# MobileNet V2 performance on Corstone-320
 
-[Download the standalone coffee report](examples/coffee-report.html) and open it in a browser. Each fresh photo run also writes a standalone report. The sample contains the corrected coffee predictions, the compiler profile, and a separately labeled set of counters from the recorded default-input run.
+Both the Cortex-M85 CPU and the Ethos-U85-enabled path classified the coffee photo as **espresso**. Every observed value in the next two tables comes from the same batch-one WSL run, `photo-4kla8h52`. Download the HTML and open it locally to see the original photo, the crop, the predictions and the counters together. [Verified coffee report](examples/result.html)
 
-## Compare rates with the same clock and workload
+## One image, two execution paths
 
-| Question | Measurement | Result available here |
-|---|---|---|
-| How quickly does this computer replay the CPU and NPU-enabled simulations? | Count one completed photo and time each FVP process with the same host monotonic clock. | In the timed WSL coffee replay the CPU completed 0.0104612 images/s (95.5918 s) and the NPU-enabled path completed 0.0187746 images/s (53.2636 s). |
-| What batch-one throughput does Vela predict at the configured NPU clock? | 1,000,000,000 Hz / 11,172,527 modeled total cycles. | 89.51 inferences/s, or 11.17 ms/image. The 1 GHz value belongs to this compiler configuration. |
-| What throughput does the Arm device sustain? | For each path divide completed images by elapsed device seconds, using the same timer around repeated forward calls. | Requires a paired hardware run. |
+| Measurement | Cortex-M85 CPU | Ethos-U85 enabled |
+|---|---:|---:|
+| Top three labels, in order | espresso, cup, consomme | espresso, consomme, cup |
+| Top raw score | 6.917 | 6.917 |
+| NPU delegate calls | 0 | 1 |
+| FVP CPU timer around inference, simulated cycles | 248,889,347 | 447,789 |
+| Ethos-U PMU cycles | 0 | 5,834,683 |
+| Host time for one FVP replay | 95.5918 s | 53.2636 s |
+| Host replay throughput | 0.0104612 images/s | 0.0187746 images/s |
 
-Both paths picked espresso in run `photo-4kla8h52`. For this single pair, dividing the two elapsed times gives a **1.79× host replay throughput ratio** and a **44.3% reduction in host elapsed time**. The timed window includes simulator startup, inference, semihosting I/O and shutdown. A hardware inference throughput comparison needs the separate device procedure below.
+The host clock starts when the launcher invokes the FVP and stops when the process returns. This includes startup, inference, semihosting file I/O and shutdown. For one completed image, throughput is the reciprocal of elapsed seconds. Dividing 95.5918 by 53.2636 gives **1.79× host replay throughput**. Host elapsed time fell by **44.3%** for this pair. The runner’s simulated CPU timer covers a different window, and its clock model limits its use for predicting device latency.
 
-### Measure the device comparison
+## Profile the delegated work
 
-Use the corrected CPU model and the same NPU model, image sequence, preprocessing, batch size 1, clocks and memory configuration. Verify the expected predictions and 0 versus 1 NPU calls per image. Warm up both paths. Time a loop of completed inferences, including waiting for delegated work to finish. Keep file loading, console logging and image preprocessing outside both windows. Repeat and report the spread.
+The runtime recorded one delegate invocation. The ExecuTorch partition report explains how much work that call represents. In this build, 419 graph nodes, including all 52 convolution nodes, went into one delegated subgraph. Three nodes remained outside it (quantization, dequantization and result selection). Vela counted 65 NPU operators inside the compiled network. The graph node count, compiled operator count and runtime invocation count describe three different stages. [Compiler transcript and operator table](examples/vela-mv2.txt)
 
-For N completed images, CPU images/s = N / CPU elapsed seconds and NPU-enabled images/s = N / NPU-enabled elapsed seconds. The throughput gain is the second rate divided by the first. For a device timer that returns ticks, first divide elapsed ticks by its documented frequency. The device timer must cover the complete forward call on both paths. Dividing a simulated CPU count by the Vela NPU clock mixes two different measurements.
-
-## Observe test batch performance
-
-The archived embedded-input replay and the real-photo exercise use different inputs. The photo runner reads normalized RGB float32, shape [1, 3, 224, 224], 588 KiB. A single-byte int8 representation of that shape takes 147 KiB.
-
-The original Vela transcript records an Ethos-U85-128, DRAM Mid, 384 KiB dedicated SRAM build. Vela reports 376.61 KiB SRAM and 4,291.05 KiB DRAM used, with estimated traffic of 28.70 MB SRAM and 16.78 MB DRAM per inference. It estimates 9,636,030 NPU cycles and 11,172,527 total cycles. Use total cycles for the compiler’s batch rate. See the [complete build summary and delegation table](examples/vela-mv2.txt).
-
-## Observe operator delegation
-
-ExecuTorch formed one delegated subgraph containing 419 nodes, including all 52 convolution nodes. Three nodes remained outside it: quantization, dequantization and result selection. Vela counts operators at a different compilation stage and reports 65 NPU operators and zero CPU operators within its compiled network. The photo runner recorded one runtime delegate call.
-
-## Observe the performance monitoring unit
-
-| Counter | Default-input NPU replay |
+| Ethos-U PMU event | Count on the coffee photo |
 |---|---:|
-| CPU timer around forward | 447,798 simulated CPU cycles |
-| CPU timer for the ethos-u operator | 87,712 simulated CPU cycles |
-| CPU wait counter | 334 simulated CPU cycles |
-| Ethos-U PMU cycles | 5,834,679 |
-| SRAM read / write data beats | 1,133,418 / 411,145 |
-| External read / write data beats | 446,258 / 98,063 |
-| NPU idle event | 389 |
+| SRAM read data beats | 1,133,418 |
+| SRAM write data beats | 411,145 |
+| External memory read data beats | 446,258 |
+| External memory write data beats | 98,063 |
+| NPU idle event | 385 |
 
-The coffee report recorded 5,834,683 NPU PMU cycles. The table above comes from a different input. New photo reports read the named PMU events from that photo’s own UART log. The reported FVP CPU/NPU ratios cannot establish silicon utilization or latency. Increasing the number of simulator repetitions does not make its CPU model cycle accurate.
+Read events exceeded write events in both memory regions. A data beat is one transfer on the monitored interface. Converting beats to bytes requires the interface width. The event counts alone leave open whether memory limits this workload. To test that hypothesis, vary memory placement or bandwidth while holding the model, input, precision and clocks fixed.
 
-[Recorded FVP output](examples/npu.log) · [Arm performance walkthrough](https://learn.arm.com/learning-paths/embedded-and-microcontrollers/visualizing-ethos-u-performance/8-evaluate-output/)
+The archived default-input replay recorded 5,834,679 PMU cycles and 389 idle events. Use those values only when reproducing that earlier example. [Archived UART log](examples/npu.log)
+
+## Characterize the workload and the Vela estimate
+
+The runner reads one normalized RGB image in float32 channel-first layout, shape 1 × 3 × 224 × 224. Its 150,528 values occupy 602,112 bytes (588 KiB). An int8 tensor of the same shape occupies 147 KiB. MobileNet V2 uses depthwise convolutions to filter channels spatially and pointwise convolutions to combine them.
+
+Vela estimated **300,987,520 MACs per image** for the Ethos-U85-128 configuration with DRAM Mid and 384 KiB dedicated SRAM. The build reported 376.61 KiB SRAM and 4,291.05 KiB DRAM used, with estimated traffic of 28.70 MB SRAM and 16.78 MB DRAM per inference. At the configured **1 GHz NPU clock**, Vela's **11,172,527 total modeled cycles** give **11.17 ms/image**, or **89.51 inferences/s**. The **9,636,030 NPU cycles** in the transcript are a component estimate. Use the total for Vela’s batch time. [Full build summary](examples/vela-mv2.txt)
+
+## Measure inference throughput on hardware
+
+1. On the same board, load the corrected CPU program and the corresponding NPU program. Use the same image sequence, preprocessing, batch size, precision policy, clocks and memory configuration. Check the predictions and delegation for each path.
+2. Warm up each path. Use one device timer around repeated forward calls, through output readiness, for both paths. Keep setup and file I/O outside that interval. Record cold start separately if it matters to the application.
+3. Divide completed images by elapsed seconds for each path. Divide the NPU-enabled rate by the CPU rate for throughput gain. For latency, record individual durations and report median and p95 with the sample count. Repeat each run to show variability.
+
+The verified report includes a calculator for paired hardware measurements. The hardware comparison remains an extension to the lab. [Arm performance walkthrough](https://learn.arm.com/learning-paths/embedded-and-microcontrollers/visualizing-ethos-u-performance/8-evaluate-output/)
